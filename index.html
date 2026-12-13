@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku – Pink Edition</title>
+<meta name="claude:search" content="A blush pink Sudoku game with Easy, Medium and Hard puzzles, a number pad, pencil notes, undo, hints and a timer. White, soft, Pinterest-style look.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Poppins:wght@500;600;700&display=swap">
+<style>
+/* Layout: one centred column: title, difficulty, stats, board, 3x3 pad, tools. Light only, by request. */
+:root{
+  --bg:#FFFEFF; --main:#F5B6CC; --rose:#DE83A5; --rose-ink:#A94C72; --sel:#F9CCDD; --rel:#FFF0F5;
+  --same:#FBDDE8; --err:#D9606B; --err-bg:#FDE8EA; --ink:#4B3E45; --soft:#8D8088; --line:#F6D3E0;
+  --display:'Poppins',system-ui,sans-serif; --body:'Nunito',system-ui,sans-serif;
+  --board:clamp(324px, calc(100vh - 450px), 504px);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 15px/1.45 var(--body)}
+main{max-width:600px;margin:0 auto;padding-block:16px;text-align:center;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0 0 10px;font:600 clamp(23px,5vw,30px)/1.25 var(--display)}
+h1 span{color:var(--rose)}
+button{font:600 14px var(--display);color:var(--ink);cursor:pointer;border:1px solid var(--line);background:#fff;
+  border-radius:999px;transition:background .18s,transform .18s,box-shadow .18s,opacity .18s}
+button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 5px 14px rgba(222,131,165,.22)}
+button:focus-visible{outline:3px solid var(--rose-ink);outline-offset:1px}
+button:disabled{opacity:.35;cursor:default}
+.levels{display:inline-flex;gap:4px;background:var(--rel);border-radius:999px;padding:4px}
+.levels button{border-color:transparent;background:transparent;padding:5px 20px}
+.levels button[aria-pressed=true]{background:var(--main);color:#5E1F3A}
+.stats{display:flex;justify-content:space-between;gap:8px;width:min(100%,var(--board));margin:8px auto 6px;color:var(--soft);font-variant-numeric:tabular-nums}
+.stats b{color:var(--rose-ink)}
+
+.grid{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);width:min(100%,var(--board));aspect-ratio:1;margin:0 auto;
+  background:#fff;border:2px solid var(--rose);border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(222,131,165,.14)}
+.cell{position:relative;min-width:0;min-height:0;padding:0;border:0;border-radius:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+  font:700 calc(var(--board)/19) var(--body);background:#fff;transition:background .15s}
+.cell:hover:not(:disabled){transform:none;box-shadow:none}
+.cell:focus-visible{outline-offset:-3px}
+.cell:nth-child(3n){border-right:2px solid var(--main)}
+.cell:nth-child(9n){border-right:0}
+.cell:nth-child(n+19):nth-child(-n+27),.cell:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--main)}
+.cell:nth-child(n+73){border-bottom:0}
+.cell.rel{background:var(--rel)}
+.cell.same{background:var(--same)}
+.cell.sel{background:var(--sel);box-shadow:inset 0 0 0 2px var(--rose)}
+.cell.entry{color:var(--rose-ink)}
+.cell.wrong{color:var(--err);background:var(--err-bg)}
+.cell.wrong.sel{box-shadow:inset 0 0 0 2px var(--err)}
+.cell.pop{animation:pop .28s ease}
+@keyframes pop{50%{font-size:calc(var(--board)/15)}}
+.notes{position:absolute;inset:2px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+  font:700 clamp(8px,calc(var(--board)/46),11px)/1 var(--body);color:var(--soft);align-items:center}
+
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;width:min(100%,288px);margin:12px auto 0}
+.pad button{position:relative;height:40px;font-size:19px;background:linear-gradient(135deg,#FFF3F7,#FADBE6);border-radius:14px}
+.pad small{position:absolute;right:9px;top:4px;font:700 10px var(--body);color:var(--rose-ink)}
+.tools{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:10px}
+.tools button{padding:7px 16px}
+.tools button[aria-pressed=true]{background:var(--main)}
+.tools .primary,.panel .primary{background:linear-gradient(135deg,#F8C6D8,#EBA0BC);border-color:transparent;color:#511A32}
+.help{color:var(--soft);font-size:13px;margin:10px 0 0}
+
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;z-index:5;
+  background:rgba(255,240,246,.82)}
+.panel{width:min(100%,360px);text-align:center;background:#fff;border:1px solid var(--line);border-radius:28px;padding:28px 22px;
+  box-shadow:0 24px 60px rgba(169,76,114,.2);animation:rise .4s ease}
+@keyframes rise{from{transform:translateY(20px) scale(.95);opacity:0}}
+.panel .icon{font-size:52px;line-height:1.2}
+.panel h2{margin:4px 0;font:600 26px var(--display);text-wrap:balance}
+.panel p{margin:0 0 16px;color:var(--soft)}
+.summary{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.summary span{background:var(--rel);border-radius:999px;padding:5px 12px}
+.actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.actions button{padding:10px 20px}
+.petal{position:fixed;top:-30px;z-index:6;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(420deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.petal{display:none}}
+
+/* Palettes (data-palette, so it never clashes with a viewer's light/dark attribute) */
+:root{--pad1:#FFF3F7;--pad2:#FADBE6;--btn1:#F8C6D8;--btn2:#EBA0BC;--btn-ink:#511A32;--veil:rgba(255,240,246,.82)}
+:root[data-palette=lavender]{--main:#D3C2F0;--rose:#A98BD6;--rose-ink:#6B4A9E;--sel:#E2D6F7;--rel:#F5F1FD;--same:#EADFFA;--line:#E4DAF5;
+  --pad1:#F8F5FE;--pad2:#E6DBF8;--btn1:#DCCDF5;--btn2:#BCA2E4;--btn-ink:#2F1B55;--veil:rgba(244,240,253,.84)}
+:root[data-palette=peach]{--main:#F8C4AC;--rose:#DF8765;--rose-ink:#9E4C2D;--sel:#FBD8C8;--rel:#FFF3EE;--same:#FCE2D6;--line:#F7DACD;
+  --pad1:#FFF6F2;--pad2:#FBE0D3;--btn1:#FBD0BC;--btn2:#EFA88B;--btn-ink:#54230F;--veil:rgba(255,242,236,.84)}
+body{position:relative;overflow-x:hidden}
+.blob{position:fixed;border-radius:50%;background:radial-gradient(circle,var(--main),transparent 68%);opacity:.28;pointer-events:none;z-index:-1;
+  width:440px;height:440px;animation:drift 14s ease-in-out infinite alternate}
+.blob.a{left:-140px;top:-100px}.blob.b{right:-160px;bottom:-140px;animation-delay:-7s}
+@keyframes drift{to{transform:translate(50px,40px) scale(1.12)}}
+h1{margin-bottom:6px}
+.bar{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:6px}
+.bar button{padding:4px 12px;font-size:12px}
+.progress{width:min(100%,var(--board));height:6px;margin:0 auto 8px;background:var(--rel);border-radius:9px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--main),var(--rose));border-radius:9px;transition:width .5s ease}
+.grid{transition:filter .25s,border-color .3s}
+.grid.veil{filter:blur(9px)}
+.cell:hover:not(.sel):not(.wrong){background:var(--same)}
+.cell.cheer{animation:cheer .65s ease}
+@keyframes cheer{40%{background:var(--main);transform:scale(1.12);border-radius:10px}}
+.cell.why{box-shadow:inset 0 0 0 2px var(--main);background:var(--sel)}
+.cell.sel.why{animation:breathe 1s ease-in-out infinite alternate}
+@keyframes breathe{to{box-shadow:inset 0 0 0 5px var(--rose)}}
+.notes span.hit{color:#fff;background:var(--rose);border-radius:50%}
+.pad button{background:linear-gradient(135deg,var(--pad1),var(--pad2))}
+.pad button.on{box-shadow:inset 0 0 0 2px var(--rose)}
+.pad button:active:not(:disabled),.tools button:active:not(:disabled){transform:scale(.94)}
+.tools .primary,.panel .primary{background:linear-gradient(135deg,var(--btn1),var(--btn2));color:var(--btn-ink)}
+.levels button[aria-pressed=true]{color:var(--btn-ink)}
+.coach{max-width:var(--board);min-height:22px;margin:8px auto 0;color:var(--rose-ink);font-size:14px}
+.overlay{background:var(--veil)}
+.panel{max-height:100%;overflow:auto}
+.panel.wide{width:min(100%,520px);text-align:left}
+.panel.wide h2{text-align:center}
+.panel.wide h3{font:600 15px var(--display);margin:16px 0 4px;color:var(--rose-ink)}
+.panel.wide p,.panel.wide li{color:var(--ink);font-weight:500;margin:0 0 4px}
+.panel.wide ul{margin:0;padding-left:20px}
+.minis{display:flex;justify-content:center;gap:16px;margin:10px 0}
+.minis figure{margin:0;text-align:center;font-size:12px;color:var(--soft);flex:1;max-width:120px}
+.mini{display:grid;grid-template-columns:repeat(9,1fr);gap:1px;background:var(--line);border:2px solid var(--main);border-radius:6px;overflow:hidden;aspect-ratio:1;margin-bottom:4px}
+.mini i{background:#fff}.mini i.f{background:var(--rose)}
+</style>
+
+</head>
+<body>
+<div class="blob a"></div><div class="blob b"></div>
+<main>
+  <h1>Sudoku <span>– Pink Edition</span></h1>
+  <div class="bar">
+    <button id="rules">📖 How to play</button><button id="pause">⏸ Pause</button><button id="stats">🏅 My stats</button>
+    <button id="palette">🎨 Blush</button><button id="sound">🔔 Sound on</button>
+  </div>
+  <div class="levels" role="group" aria-label="Difficulty">
+    <button data-level="easy">Easy</button><button data-level="medium">Medium</button><button data-level="hard">Hard</button>
+  </div>
+  <div class="stats"><span>Mistakes <b id="mistakes">0</b></span><span>Best <b id="best">–</b></span><span>Time <b id="time">0:00</b></span></div>
+  <div class="progress" role="progressbar" aria-label="Puzzle progress" id="progress"><i></i></div>
+  <div class="grid" id="grid" role="grid" aria-label="Sudoku board"></div>
+  <div class="pad" id="pad" aria-label="Number pad"></div>
+  <div class="tools">
+    <button id="undo">Undo</button><button id="erase">Erase</button>
+    <button id="notes" aria-pressed="false">Notes: off</button><button id="auto">Auto notes</button><button id="hint">Hint</button>
+    <button id="fresh" class="primary">New game</button>
+  </div>
+  <p class="coach" id="coach" aria-live="polite"></p>
+  <p style="margin:6px 0 0;font-size:12px;color:var(--soft)">Made with 💗 by Khushi Manikpuri</p>
+</main>
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" hidden><div class="panel" id="panel"></div></div>
+
+<script id="engine">
+/* ===== Puzzle engine (no DOM) ===== */
+const Sudoku = (() => {
+  const boxOf = i => Math.floor(i/27)*3 + Math.floor(i%9/3);
+  const UNITS = [];
+  for (let u = 0; u < 9; u++) {
+    UNITS.push([...Array(9)].map((_,k) => u*9+k));
+    UNITS.push([...Array(9)].map((_,k) => k*9+u));
+    UNITS.push([...Array(9)].map((_,k) => Math.floor(u/3)*27 + u%3*3 + Math.floor(k/3)*9 + k%3));
+  }
+  const PEERS = [...Array(81)].map((_,i) => [...new Set(UNITS.filter(u => u.includes(i)).flat())].filter(j => j !== i));
+
+  const shuffle = a => { for (let i = a.length-1; i > 0; i--) { const j = Math.random()*(i+1)|0; [a[i],a[j]] = [a[j],a[i]]; } return a; };
+  const candidates = (g,i) => { const used = new Set(PEERS[i].map(j => g[j])); return [1,2,3,4,5,6,7,8,9].filter(n => !used.has(n)); };
+
+  /* Backtracking on the most constrained cell. Stops once `limit` solutions are found. */
+  function solve(grid, limit = 2, random = false) {
+    const g = grid.slice(), found = [];
+    (function search() {
+      let pick = -1, opts = null;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const c = candidates(g,i);
+        if (!opts || c.length < opts.length) { pick = i; opts = c; if (c.length < 2) break; }
+      }
+      if (pick < 0) { found.push(g.slice()); return; }
+      for (const n of random ? shuffle(opts) : opts) {
+        g[pick] = n; search(); g[pick] = 0;
+        if (found.length >= limit) return;
+      }
+    })();
+    return found;
+  }
+
+  /* Can it be finished using only "singles"? Used to grade difficulty. */
+  function solvableBySingles(grid) {
+    const g = grid.slice();
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let i = 0; i < 81; i++) {
+        if (g[i]) continue;
+        const c = candidates(g,i);
+        if (c.length === 1) { g[i] = c[0]; moved = true; }
+      }
+      for (const u of UNITS) for (let n = 1; n <= 9; n++) {
+        if (u.some(i => g[i] === n)) continue;
+        const spots = u.filter(i => !g[i] && candidates(g,i).includes(n));
+        if (spots.length === 1) { g[spots[0]] = n; moved = true; }
+      }
+    }
+    return g.every(Boolean);
+  }
+
+  const LEVELS = { easy:{clues:42, singles:true}, medium:{clues:32, singles:true}, hard:{clues:24, singles:false} };
+
+  /* Fill a grid, then remove numbers only while exactly one solution remains. */
+  function generate(level) {
+    const rule = LEVELS[level];
+    for (let attempt = 0; ; attempt++) {
+      const solution = solve(Array(81).fill(0), 1, true)[0];
+      const puzzle = solution.slice();
+      let clues = 81;
+      for (const i of shuffle([...Array(81).keys()])) {
+        if (clues <= rule.clues) break;
+        const keep = puzzle[i];
+        puzzle[i] = 0;
+        if (solve(puzzle).length !== 1 || (rule.singles && !solvableBySingles(puzzle))) puzzle[i] = keep;
+        else clues--;
+      }
+      const goodHard = level !== 'hard' || (clues <= 28 && !solvableBySingles(puzzle));
+      if (goodHard || attempt >= 40) return { puzzle, solution };
+    }
+  }
+  return { generate, solve, solvableBySingles, boxOf, PEERS };
+})();
+</script>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const SAVE = 'sudokuPink.game', BEST = 'sudokuPink.best';
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+let game, sel = 0, noteMode = false, history = [], modalOpen = false, pending = null;
+const PREFS = 'sudokuPink.prefs', STATS = 'sudokuPink.stats';
+const prefs = Object.assign({ palette:'blush', sound:true, seenRules:false }, store.get(PREFS));
+const PALETTES = { blush:'Blush', lavender:'Lavender', peach:'Peach' };
+
+/* ===== Soft chimes, made in the browser ===== */
+let audio;
+function chime(...notes) {
+  if (!prefs.sound) return;
+  try {
+    audio = audio || new AudioContext();
+    audio.resume();
+    notes.forEach((f,k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + k*.09;
+      o.frequency.value = f; g.gain.setValueAtTime(.07, t); g.gain.exponentialRampToValueAtTime(.001, t+.22);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.24);
+    });
+  } catch {}
+}
+function applyPrefs() {
+  document.documentElement.dataset.palette = prefs.palette;
+  $('palette').textContent = '🎨 ' + PALETTES[prefs.palette];
+  $('sound').textContent = prefs.sound ? '🔔 Sound on' : '🔕 Sound off';
+  store.set(PREFS, prefs);
+}
+const say = text => { $('coach').textContent = text; };
+const forget = () => { pending = null; cells.forEach(c => c.classList.remove('why')); };
+
+/* ===== Build board and pad once ===== */
+const cells = [...Array(81)].map((_,i) => {
+  const b = document.createElement('button');
+  b.className = 'cell'; b.setAttribute('role','gridcell');
+  b.onclick = () => { if (pending && i !== pending.cell) { forget(); say(''); } sel = i; render(); };
+  $('grid').append(b); return b;
+});
+const keys = [1,2,3,4,5,6,7,8,9].map(n => {
+  const b = document.createElement('button');
+  b.onclick = () => enter(n);
+  $('pad').append(b); return b;
+});
+
+/* ===== Game actions ===== */
+function newGame(level) {
+  const made = Sudoku.generate(level);
+  game = { level, puzzle: made.puzzle, solution: made.solution, values: made.puzzle.slice(),
+           notes: [...Array(81)].map(() => []), mistakes: 0, hints: 0, seconds: 0, done: false };
+  history = []; sel = game.values.indexOf(0);
+  closeModal(); forget(); render();
+  say('Tap a square, then pick a number. Stuck? Press Hint.');
+}
+
+const editable = i => !game.done && !game.puzzle[i];
+
+/* Remember everything a move can change, so Undo restores it exactly. */
+function remember() {
+  history.push({ sel, values: game.values.slice(), notes: game.notes.map(n => n.slice()) });
+  if (history.length > 200) history.shift();
+}
+
+function place(i, n) {
+  game.values[i] = n; game.notes[i] = [];
+  if (n === game.solution[i])
+    Sudoku.PEERS[i].forEach(j => game.notes[j] = game.notes[j].filter(x => x !== n));
+  forget(); replay(cells[i], 'pop');
+  if (n !== game.solution[i]) { chime(220); say('That number does not belong there. Undo or try another.'); return; }
+  const done = unitsOf(i).filter(u => u.cells.every(c => game.values[c] === game.solution[c]));
+  done.forEach(u => u.cells.forEach((c,k) => setTimeout(() => replay(cells[c], 'cheer'), k*45)));
+  if (done.length) { chime(523,659,784); say(`Lovely! You completed a ${done.map(u => u.kind).join(' and a ')}. ✨`); }
+  else { chime(660); say(''); }
+}
+function replay(el, name) { el.classList.remove(name); void el.offsetWidth; el.classList.add(name); }
+
+/* The row, column and box that a cell belongs to. */
+function unitsOf(i) {
+  const all = [...Array(81).keys()];
+  return [
+    { kind:'row', cells: all.filter(j => Math.floor(j/9) === Math.floor(i/9)) },
+    { kind:'column', cells: all.filter(j => j%9 === i%9) },
+    { kind:'box', cells: all.filter(j => Sudoku.boxOf(j) === Sudoku.boxOf(i)) }
+  ];
+}
+
+function enter(n) {
+  if (modalOpen || !editable(sel)) return;
+  forget();
+  if (noteMode) {
+    if (game.values[sel]) return;
+    remember();
+    const list = game.notes[sel];
+    game.notes[sel] = list.includes(n) ? list.filter(x => x !== n) : [...list, n];
+  } else {
+    if (game.values[sel] === n) return;
+    remember(); place(sel, n);
+    if (n !== game.solution[sel]) game.mistakes++;
+  }
+  render(); checkWin();
+}
+
+function erase() {
+  if (modalOpen || !editable(sel) || (!game.values[sel] && !game.notes[sel].length)) return;
+  remember(); forget(); game.values[sel] = 0; game.notes[sel] = []; say(''); render();
+}
+function undo() {
+  if (modalOpen || game.done || !history.length) return;
+  const last = history.pop(); forget(); say('Undone.');
+  game.values = last.values; game.notes = last.notes; sel = last.sel; render();
+}
+/* Find the next logical move and the reason for it. */
+function findMove() {
+  const wrong = game.values.findIndex((v,i) => v && v !== game.solution[i]);
+  if (wrong >= 0) return { cell:wrong, value:0, show:[], text:'This number is wrong. Press Hint again to clear it.' };
+  const options = i => { const used = new Set(Sudoku.PEERS[i].map(j => game.values[j])); return [1,2,3,4,5,6,7,8,9].filter(n => !used.has(n)); };
+  const empty = [...Array(81).keys()].filter(i => !game.values[i]);
+  if (!empty.length) return null;
+  const order = empty.includes(sel) ? [sel, ...empty.filter(i => i !== sel)] : empty;
+  for (const i of order) {
+    const c = options(i);
+    if (c.length === 1) return { cell:i, value:c[0], show:unitsOf(i).flatMap(u => u.cells),
+      text:`Only ${c[0]} fits here. Its row, column and box already use the other eight. Press Hint again to fill it.` };
+  }
+  for (const i of order) for (const u of unitsOf(i)) {
+    const n = game.solution[i];
+    if (u.cells.filter(j => !game.values[j] && options(j).includes(n)).length === 1)
+      return { cell:i, value:n, show:u.cells, text:`In this ${u.kind}, ${n} can only go in the glowing square. Press Hint again to fill it.` };
+  }
+  return { cell:order[0], value:game.solution[order[0]], show:[], text:'This one needs a deeper trick. Press Hint again to reveal it.' };
+}
+
+/* First press explains, second press fills. */
+function hint() {
+  if (modalOpen || game.done) return;
+  if (!pending) {
+    pending = findMove();
+    if (!pending) return;
+    sel = pending.cell; game.hints++; render();
+    pending.show.concat(sel).forEach(i => cells[i].classList.add('why'));
+    say('💡 ' + pending.text); chime(880);
+    return;
+  }
+  const { cell, value } = pending;
+  remember(); forget(); sel = cell;
+  if (value) place(cell, value); else { game.values[cell] = 0; say('Cleared.'); }
+  render(); checkWin();
+}
+
+/* Pencil every possible number into the empty squares. */
+function autoNotes() {
+  if (modalOpen || game.done) return;
+  remember(); forget();
+  game.values.forEach((v,i) => {
+    if (v) return;
+    const used = new Set(Sudoku.PEERS[i].map(j => game.values[j]));
+    game.notes[i] = [1,2,3,4,5,6,7,8,9].filter(n => !used.has(n));
+  });
+  render(); say('Notes filled. A square with a single small number is your next move.');
+}
+function toggleNotes() { noteMode = !noteMode; render(); }
+
+function checkWin() {
+  if (!game.values.every((v,i) => v === game.solution[i])) return;
+  game.done = true; forget(); chime(523,659,784,1047);
+  const stats = Object.assign({ solved:0, streak:0, day:'' }, store.get(STATS));
+  const today = new Date().toDateString(), yesterday = new Date(Date.now()-864e5).toDateString();
+  if (stats.day !== today) stats.streak = stats.day === yesterday ? stats.streak+1 : 1;
+  stats.day = today; stats.solved++; store.set(STATS, stats);
+  const best = store.get(BEST) || {};
+  const record = !game.hints && (!best[game.level] || game.seconds < best[game.level]);
+  if (record) { best[game.level] = game.seconds; store.set(BEST, best); }
+  render(); victory(record);
+}
+
+/* ===== Drawing ===== */
+const clock = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+
+function render() {
+  const value = game.values[sel];
+  cells.forEach((b,i) => {
+    const v = game.values[i], given = !!game.puzzle[i], wrong = v && v !== game.solution[i];
+    const related = Math.floor(i/9) === Math.floor(sel/9) || i%9 === sel%9 || Sudoku.boxOf(i) === Sudoku.boxOf(sel);
+    b.classList.toggle('sel', i === sel);
+    b.classList.toggle('same', i !== sel && !!value && v === value);
+    b.classList.toggle('rel', i !== sel && related);
+    b.classList.toggle('entry', !given && !!v);
+    b.classList.toggle('wrong', !!wrong);
+    if (v) b.textContent = v;
+    else if (game.notes[i].length) {
+      const box = document.createElement('span'); box.className = 'notes';
+      for (let n = 1; n <= 9; n++) { const s = document.createElement('span'); s.textContent = game.notes[i].includes(n) ? n : ''; if (n === value && s.textContent) s.className = 'hit'; box.append(s); }
+      b.replaceChildren(box);
+    } else b.textContent = '';
+    b.tabIndex = i === sel ? 0 : -1;
+    b.setAttribute('aria-selected', i === sel);
+    b.setAttribute('aria-label', `Row ${Math.floor(i/9)+1}, column ${i%9+1}, ${v ? v + (given ? ', given' : wrong ? ', incorrect' : '') : 'empty'}`);
+  });
+  keys.forEach((b,k) => {
+    const n = k+1, left = 9 - game.values.filter((v,i) => v === n && game.solution[i] === n).length;
+    b.innerHTML = `${n}<small>${left || '✓'}</small>`;
+    b.disabled = left === 0;
+    b.classList.toggle('on', n === value);
+    b.setAttribute('aria-label', `${n}, ${left} left`);
+  });
+  document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === game.level));
+  $('notes').setAttribute('aria-pressed', noteMode);
+  $('notes').textContent = 'Notes: ' + (noteMode ? 'on' : 'off');
+  $('undo').disabled = !history.length || game.done;
+  const filled = game.values.filter((v,i) => !game.puzzle[i] && v === game.solution[i]).length;
+  const pct = Math.round(100*filled / game.puzzle.filter(v => !v).length);
+  $('progress').firstElementChild.style.width = pct + '%';
+  $('progress').setAttribute('aria-valuenow', pct);
+  $('mistakes').textContent = game.mistakes;
+  const best = (store.get(BEST) || {})[game.level];
+  $('best').textContent = best ? clock(best) : '–';
+  $('time').textContent = clock(game.seconds);
+  store.set(SAVE, game);
+}
+
+/* ===== Dialogs ===== */
+function openModal(html) {
+  $('panel').className = 'panel'; $('panel').innerHTML = html; $('overlay').hidden = false; modalOpen = true;
+  document.querySelector('main').inert = true;
+  $('panel').querySelector('button').focus({ preventScroll:true });
+  $('panel').scrollTop = 0;
+}
+function closeModal() {
+  $('overlay').hidden = true; modalOpen = false; $('grid').classList.remove('veil');
+  document.querySelector('main').inert = false;
+  document.querySelectorAll('.petal').forEach(p => p.remove());
+}
+
+/* Ask before throwing away a puzzle that has progress. */
+function requestNew(level) {
+  const started = !game.done && game.values.some((v,i) => v !== game.puzzle[i]);
+  const go = () => {
+    openModal('<div class="icon">🌷</div><h2>Making your puzzle…</h2><button hidden></button>');
+    setTimeout(() => newGame(level), 30);   // let the message paint first
+  };
+  if (!started) return go();
+  openModal(`<h2>Start a new ${level} puzzle?</h2><p>Your current progress will be lost.</p>
+    <div class="actions"><button id="keep">Keep playing</button><button class="primary" id="yes">Start new</button></div>`);
+  $('keep').onclick = closeModal; $('yes').onclick = go;
+}
+
+function victory(record) {
+  openModal(`<div class="icon">👑</div><h2>Beautifully solved!</h2>
+    <p>${record ? 'That is your fastest time on this level.' : 'Every number is exactly where it belongs.'}</p>
+    <div class="summary"><span>${game.level[0].toUpperCase()+game.level.slice(1)}</span><span>Time ${clock(game.seconds)}</span>
+    <span>Mistakes ${game.mistakes}</span><span>Hints ${game.hints}</span></div>
+    <div class="actions"><button id="admire">View board</button><button class="primary" id="again">Play again</button></div>`);
+  $('admire').onclick = closeModal; $('again').onclick = () => requestNew(game.level);
+  $('again').focus();
+  for (let i = 0; i < 50; i++) {
+    const p = document.createElement('span');
+    p.className = 'petal'; p.textContent = ['🌸','💗','✨','🎀'][i%4];
+    p.style.cssText = `left:${Math.random()*97}vw;font-size:${14+Math.random()*16}px;animation-duration:${3+Math.random()*3}s;animation-delay:${Math.random()*1.5}s`;
+    p.onanimationend = () => p.remove();
+    document.body.append(p);
+  }
+}
+
+function mini(test) {
+  return '<div class="mini">' + [...Array(81).keys()].map(i => `<i${test(i) ? ' class="f"' : ''}></i>`).join('') + '</div>';
+}
+function showRules() {
+  openModal(`<h2>How to play</h2>
+    <p>Fill every empty square so that the numbers 1 to 9 appear <b>exactly once</b> in each:</p>
+    <div class="minis">
+      <figure>${mini(i => Math.floor(i/9) === 4)}Row (across)</figure>
+      <figure>${mini(i => i%9 === 4)}Column (down)</figure>
+      <figure>${mini(i => Sudoku.boxOf(i) === 4)}Box (3×3)</figure>
+    </div>
+    <ul><li>The dark numbers are given and cannot be changed.</li>
+      <li>No guessing needed: each puzzle has exactly one solution.</li></ul>
+    <h3>Your first moves</h3>
+    <ul><li>Find a row, column or box that is nearly full and add what is missing.</li>
+      <li>Pick one number and look for a box where it has only one possible square.</li>
+      <li>Use Notes to pencil in possibilities.</li></ul>
+    <h3>Helpers</h3>
+    <ul><li><b>Hint</b> explains the next move. Press it again to fill it in. A game with hints does not set a best time.</li>
+      <li><b>Red</b> means the number is wrong.</li>
+      <li><b>Keys:</b> 1–9 fill, arrows move, Backspace erases, N notes, U undo, H hint, P pause.</li></ul>
+    <div class="actions" style="margin-top:16px"><button class="primary" id="ok">Let's play 🌸</button></div>`);
+  $('panel').classList.add('wide');
+  $('ok').onclick = closeModal;
+}
+function showStats() {
+  const s = Object.assign({ solved:0, streak:0 }, store.get(STATS)), best = store.get(BEST) || {};
+  openModal(`<div class="icon">🏅</div><h2>My stats</h2>
+    <div class="summary"><span>Solved ${s.solved}</span><span>Day streak ${s.streak}</span></div>
+    <p>Best times</p><div class="summary">${['easy','medium','hard'].map(l => `<span>${l[0].toUpperCase()+l.slice(1)} ${best[l] ? clock(best[l]) : '–'}</span>`).join('')}</div>
+    <div class="actions"><button class="primary" id="ok">Close</button></div>`);
+  $('ok').onclick = closeModal;
+}
+function pauseGame() {
+  if (modalOpen || game.done) return;
+  openModal('<div class="icon">☕</div><h2>Paused</h2><p>Your puzzle is waiting for you.</p><div class="actions"><button class="primary" id="ok">Resume</button></div>');
+  $('grid').classList.add('veil');
+  $('ok').onclick = closeModal;
+}
+$('rules').onclick = showRules; $('stats').onclick = showStats; $('pause').onclick = pauseGame; $('auto').onclick = autoNotes;
+$('sound').onclick = () => { prefs.sound = !prefs.sound; applyPrefs(); chime(660,880); };
+$('palette').onclick = () => {
+  const names = Object.keys(PALETTES);
+  prefs.palette = names[(names.indexOf(prefs.palette)+1) % names.length]; applyPrefs(); chime(784);
+};
+
+/* ===== Input ===== */
+document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => requestNew(b.dataset.level));
+$('fresh').onclick = () => requestNew(game.level);
+$('undo').onclick = undo; $('erase').onclick = erase; $('hint').onclick = hint; $('notes').onclick = toggleNotes;
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modalOpen) return closeModal();
+  if (modalOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+  const move = { ArrowUp:-9, ArrowDown:9, ArrowLeft:-1, ArrowRight:1 }[e.key];
+  if (move) {
+    e.preventDefault();
+    const row = Math.floor(sel/9), col = sel%9;
+    sel = Math.abs(move) === 9 ? ((row + move/9 + 9) % 9)*9 + col : row*9 + (col + move + 9) % 9;
+    if (pending && sel !== pending.cell) { forget(); say(''); }
+    render(); cells[sel].focus();
+  }
+  else if (/^[1-9]$/.test(e.key)) enter(+e.key);
+  else if (['Backspace','Delete','0'].includes(e.key)) { e.preventDefault(); erase(); }
+  else if (e.key.toLowerCase() === 'n') toggleNotes();
+  else if (e.key.toLowerCase() === 'u') undo();
+  else if (e.key.toLowerCase() === 'h') hint();
+  else if (e.key.toLowerCase() === 'p') pauseGame();
+});
+
+setInterval(() => {
+  if (!game || game.done || modalOpen || document.hidden) return;
+  game.seconds++; $('time').textContent = clock(game.seconds); store.set(SAVE, game);
+}, 1000);
+
+/* ===== Boot: resume a saved game, otherwise start an easy one ===== */
+const saved = store.get(SAVE);
+if (saved && saved.values && saved.values.length === 81 && !saved.done) { game = saved; sel = Math.max(0, game.values.indexOf(0)); render(); }
+else newGame('easy');
+applyPrefs();
+if (!$('coach').textContent) say('Welcome back. Your puzzle was saved.');
+if (!prefs.seenRules) { prefs.seenRules = true; store.set(PREFS, prefs); showRules(); }
+})();
+</script>
+</body>
+</html>
